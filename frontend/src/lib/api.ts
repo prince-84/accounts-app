@@ -177,10 +177,18 @@ export const api = {
     body: JSON.stringify(data),
   }),
   recordInvoicePayment: (invoiceId: string | number, data: any) =>
-    request<{ success: boolean; data: any }>(`/invoices/${invoiceId}/payment`, {
+    request<{ success: boolean; data: any; invoice?: any; message?: string }>(`/invoices/${invoiceId}/payment`, {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  getReceipts: (params?: { customer_id?: string | number; search?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.customer_id) q.append("customer_id", params.customer_id.toString());
+    if (params?.search) q.append("search", params.search);
+    const qs = q.toString();
+    return request<{ success: boolean; data: any }>(`/receipts${qs ? `?${qs}` : ""}`);
+  },
+  getReceipt: (id: string | number) => request<{ success: boolean; data: any }>(`/receipts/${id}`),
 
   // Vendors & Bills
   getVendors: () => request<{ success: boolean; data: any[] }>("/vendors"),

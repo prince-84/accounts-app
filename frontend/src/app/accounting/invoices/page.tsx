@@ -37,6 +37,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import PageHeader from "@/components/layout/PageHeader";
 import { formatDateDDMMYYYY } from "@/lib/utils";
+import FsInvoiceTemplate from "@/components/invoices/FsInvoiceTemplate";
+import FsReceiptTemplate from "@/components/invoices/FsReceiptTemplate";
 
 // Helper for consistent initials avatar color
 function getAvatarBg(name: string) {
@@ -82,17 +84,26 @@ export default function InvoicesPage() {
   const [selectedInvoice, setSelectedInvoice] = useState<any | null>(null);
 
   // Payment Receipt Modal
+  const [receipts, setReceipts] = useState<any[]>([]);
   const [receiptModalInvoice, setReceiptModalInvoice] = useState<any>(null);
   const [receiptAmount, setReceiptAmount] = useState<number>(0);
   const [receiptAccount, setReceiptAccount] = useState<string>("");
+  const [receiptDate, setReceiptDate] = useState<string>(new Date().toISOString().split("T")[0]);
+  const [receiptMethod, setReceiptMethod] = useState<string>("bank_transfer");
+  const [receiptReference, setReceiptReference] = useState<string>("");
+  const [receiptNotes, setReceiptNotes] = useState<string>("");
   const [recording, setRecording] = useState(false);
+
+  // View Receipt Voucher Modal (FS Advisory Receipt Design)
+  const [selectedReceipt, setSelectedReceipt] = useState<any | null>(null);
 
   const loadData = () => {
     setLoading(true);
-    Promise.all([api.getInvoices(), api.getCustomers(), api.getChartOfAccounts()])
-      .then(([invoicesRes, customersRes, accountsRes]) => {
+    Promise.all([api.getInvoices(), api.getCustomers(), api.getChartOfAccounts(), api.getReceipts()])
+      .then(([invoicesRes, customersRes, accountsRes, receiptsRes]) => {
         if (invoicesRes.success) setInvoices(invoicesRes.data?.data || invoicesRes.data || []);
         if (customersRes.success) setCustomers(customersRes.data || []);
+        if (receiptsRes.success) setReceipts(receiptsRes.data?.data || receiptsRes.data || []);
         if (accountsRes.success) {
           setAccounts(accountsRes.data || []);
           const bankCash = accountsRes.data.filter(
@@ -116,16 +127,24 @@ export default function InvoicesPage() {
 
     setRecording(true);
     try {
-      await api.recordInvoicePayment(receiptModalInvoice.id, {
+      const res = await api.recordInvoicePayment(receiptModalInvoice.id, {
         account_id: parseInt(receiptAccount),
         amount: receiptAmount,
-        receipt_date: new Date().toISOString().split("T")[0],
-        payment_method: "bank_transfer",
-        notes: `Customer payment received for invoice ${receiptModalInvoice.invoice_number}`,
+        receipt_date: receiptDate || new Date().toISOString().split("T")[0],
+        payment_method: receiptMethod,
+        reference_number: receiptReference.trim() || null,
+        notes:
+          receiptNotes.trim() ||
+          `Customer payment received for invoice ${receiptModalInvoice.invoice_number}`,
       });
 
       setReceiptModalInvoice(null);
+      setReceiptReference("");
       loadData();
+
+      if (res.success && res.data) {
+        setSelectedReceipt(res.data);
+      }
     } catch (err: any) {
       alert(err.message || "Failed to record customer receipt");
     } finally {
@@ -585,10 +604,41 @@ export default function InvoicesPage() {
                               onClick={() => {
                                 setReceiptModalInvoice(inv);
                                 setReceiptAmount(dueVal);
+                                setReceiptDate(new Date().toISOString().split("T")[0]);
+                                setReceiptMethod("bank_transfer");
+                                setReceiptReference("");
+                                setReceiptNotes(`Payment received for Invoice ${inv.invoice_number}`);
                               }}
-                              className="rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#059669] hover:bg-[#D1FAE5] transition"
+                              className="rounded-md bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-bold text-[#059669] hover:bg-[#D1FAE5] transition cursor-pointer"
                             >
                               Receive
+                            </button>
+                          )}
+                          {(Number(inv.paid_amount) > 0 || isPaid) && (
+                            <button
+                              onClick={() => {
+                                const matched =
+                                  receipts.find(
+                                    (r) =>
+                                      r.customer_id === inv.customer_id &&
+                                      (r.notes?.includes(inv.invoice_number) || Number(r.amount) > 0)
+                                  ) || {
+                                    receipt_number: `REC-${String(inv.id).padStart(4, "0")}`,
+                                    receipt_date: inv.invoice_date,
+                                    amount: Number(inv.paid_amount) > 0 ? inv.paid_amount : inv.total_amount,
+                                    currency_code: inv.currency_code || activeCompany.currency,
+                                    payment_method: "bank_transfer",
+                                    notes: `Payment received for Invoice ${inv.invoice_number}`,
+                                    customer: inv.customer,
+                                    account: accounts.find((a) => a.sub_type === "bank_cash") || null,
+                                  };
+                                setSelectedReceipt(matched);
+                              }}
+                              className="rounded-md bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-bold text-[#2563EB] hover:bg-[#DBEAFE] transition cursor-pointer inline-flex items-center gap-1"
+                              title="View / Print Receipt Voucher"
+                            >
+                              <Receipt size={12} />
+                              Receipt
                             </button>
                           )}
                         </div>
@@ -675,17 +725,70 @@ export default function InvoicesPage() {
                 </select>
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                    Payment Amount <span className="text-[#EF4444]">*</span>
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    max={receiptModalInvoice.due_amount}
+                    value={receiptAmount}
+                    onChange={(e) => setReceiptAmount(parseFloat(e.target.value) || 0)}
+                    className="h-9 rounded-md border-[#E2E8F0] bg-white font-mono font-bold text-xs text-[#0F172A]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                    Receipt Date <span className="text-[#EF4444]">*</span>
+                  </label>
+                  <Input
+                    type="date"
+                    value={receiptDate}
+                    onChange={(e) => setReceiptDate(e.target.value)}
+                    className="h-9 rounded-md border-[#E2E8F0] bg-white font-mono text-xs text-[#0F172A]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                    Payment Method
+                  </label>
+                  <select
+                    value={receiptMethod}
+                    onChange={(e) => setReceiptMethod(e.target.value)}
+                    className="h-9 w-full rounded-md border border-[#E2E8F0] bg-white px-2.5 text-xs text-[#0F172A] focus:border-[#2563EB] outline-none"
+                  >
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="cash">Cash</option>
+                    <option value="cheque">Cheque</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                    Cheque / Reference #
+                  </label>
+                  <Input
+                    placeholder="Optional Cheque or Ref #"
+                    value={receiptReference}
+                    onChange={(e) => setReceiptReference(e.target.value)}
+                    className="h-9 rounded-md border-[#E2E8F0] bg-white text-xs text-[#0F172A]"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                  Payment Amount Received <span className="text-[#EF4444]">*</span>
+                  Being (Description / Notes)
                 </label>
                 <Input
-                  type="number"
-                  step="0.01"
-                  max={receiptModalInvoice.due_amount}
-                  value={receiptAmount}
-                  onChange={(e) => setReceiptAmount(parseFloat(e.target.value) || 0)}
-                  className="h-9 rounded-md border-[#E2E8F0] bg-white font-mono font-bold text-xs text-[#0F172A]"
+                  value={receiptNotes}
+                  onChange={(e) => setReceiptNotes(e.target.value)}
+                  placeholder="Payment received against invoice..."
+                  className="h-9 rounded-md border-[#E2E8F0] bg-white text-xs text-[#0F172A]"
                 />
               </div>
 
@@ -711,77 +814,80 @@ export default function InvoicesPage() {
         </div>
       )}
 
-      {/* VIEW INVOICE MODAL */}
+      {/* VIEW RECEIPT VOUCHER MODAL (FS ADVISORY RECEIPT DESIGN) */}
+      {selectedReceipt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4 backdrop-blur-xs overflow-y-auto print:static print:bg-white print:p-0">
+          <div className="w-full max-w-[960px] rounded-xl bg-white p-5 shadow-2xl border border-[#E2E8F0] my-auto max-h-[92vh] overflow-y-auto print:max-h-none print:border-0 print:shadow-none print:p-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-[#E2E8F0] print:hidden">
+              <div className="flex items-center gap-2">
+                <Receipt size={16} className="text-[#2563EB]" />
+                <span className="text-xs font-bold text-[#0F172A]">
+                  Receipt Voucher — {selectedReceipt.receipt_number}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={() => window.print()}
+                  className="h-8 rounded-md bg-[#2563EB] px-3.5 text-xs font-bold text-white hover:bg-[#1D4ED8] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer size={13} />
+                  Print / Save PDF
+                </Button>
+                <button
+                  onClick={() => setSelectedReceipt(null)}
+                  className="rounded-md p-1.5 text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <FsReceiptTemplate receipt={selectedReceipt} company={activeCompany} />
+          </div>
+        </div>
+      )}
+
+      {/* VIEW INVOICE MODAL (FS REAL ESTATE ADVISORY FORMAT) */}
       {viewMode === "view_invoice" && selectedInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-2xl rounded-lg bg-white p-6 shadow-2xl border border-[#E2E8F0] text-xs">
-            <div className="flex items-center justify-between pb-4 border-b border-[#E2E8F0]">
-              <div>
-                <span className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider">
-                  Customer Invoice Details
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4 backdrop-blur-xs overflow-y-auto print:static print:bg-white print:p-0">
+          <div className="w-full max-w-[880px] rounded-xl bg-white p-5 shadow-2xl border border-[#E2E8F0] my-auto max-h-[92vh] overflow-y-auto print:max-h-none print:border-0 print:shadow-none print:p-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-[#E2E8F0] print:hidden">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-[#0F172A]">
+                  Invoice Preview — {selectedInvoice.invoice_number}
                 </span>
-                <h2 className="text-xl font-bold text-[#0F172A]">{selectedInvoice.invoice_number}</h2>
-              </div>
-              <button
-                onClick={() => setViewMode("list")}
-                className="rounded-md p-1 text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A]"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-4 text-[#0F172A]">
-              <div>
-                <p className="font-semibold text-[#64748B]">Customer</p>
-                <p className="text-sm font-bold text-[#0F172A]">{selectedInvoice.customer?.name}</p>
-                <p className="text-[11px] text-[#64748B]">{selectedInvoice.customer?.address}</p>
-              </div>
-              <div className="text-right">
-                <p className="font-semibold text-[#64748B]">Invoice Date: <span className="font-mono text-[#0F172A]">{formatDateDDMMYYYY(selectedInvoice.invoice_date)}</span></p>
-                <p className="font-semibold text-[#64748B]">Due Date: <span className="font-mono text-[#0F172A]">{formatDateDDMMYYYY(selectedInvoice.due_date)}</span></p>
-                <span className="inline-block mt-1 rounded-md bg-[#F1F5F9] px-3 py-1 font-bold capitalize text-[#0F172A]">
-                  Status: {selectedInvoice.status}
+                <span className="rounded bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-bold uppercase text-[#64748B]">
+                  {selectedInvoice.status}
                 </span>
               </div>
-            </div>
 
-            {/* Items table */}
-            <div className="mt-5 rounded-md border border-[#E2E8F0] overflow-hidden">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-[#F8FAFC] font-bold uppercase text-[#64748B] border-b border-[#E2E8F0]">
-                  <tr>
-                    <th className="px-3 py-2">Description</th>
-                    <th className="px-3 py-2 text-center">Qty</th>
-                    <th className="px-3 py-2 text-right">Rate</th>
-                    <th className="px-3 py-2 text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F1F5F9] font-medium">
-                  {selectedInvoice.items?.map((it: any, i: number) => (
-                    <tr key={i}>
-                      <td className="px-3 py-2">{it.description}</td>
-                      <td className="px-3 py-2 text-center font-mono">{it.quantity}</td>
-                      <td className="px-3 py-2 text-right font-mono">{formatCurrency(parseFloat(it.unit_price))}</td>
-                      <td className="px-3 py-2 text-right font-mono font-bold">{formatCurrency(parseFloat(it.total_amount))}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="mt-4 flex flex-col items-end gap-1 font-semibold text-[#0F172A] text-xs">
-              <div>Subtotal: <span className="font-mono font-bold">{formatCurrency(parseFloat(selectedInvoice.subtotal))}</span></div>
-              <div>Tax: <span className="font-mono font-bold">{formatCurrency(parseFloat(selectedInvoice.tax_amount))}</span></div>
-              <div className="text-sm font-bold text-[#0F172A] pt-1 border-t border-[#E2E8F0]">
-                Invoice Total: <span className="font-mono text-[#2563EB]">{formatCurrency(parseFloat(selectedInvoice.total_amount))}</span>
+              <div className="flex items-center gap-2">
+                <Link href={`/accounting/invoices/${selectedInvoice.id}`}>
+                  <Button
+                    variant="outline"
+                    className="h-8 rounded-md border-[#E2E8F0] text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] cursor-pointer"
+                  >
+                    Open Full Page
+                  </Button>
+                </Link>
+                <Button
+                  onClick={() => window.print()}
+                  className="h-8 rounded-md bg-[#2563EB] px-3.5 text-xs font-bold text-white hover:bg-[#1D4ED8] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer size={13} />
+                  Print / Save PDF
+                </Button>
+                <button
+                  onClick={() => setViewMode("list")}
+                  className="rounded-md p-1.5 text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0F172A] cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end gap-2 pt-4 border-t border-[#E2E8F0]">
-              <Button onClick={() => setViewMode("list")} className="h-9 rounded-md bg-[#0F172A] text-white text-xs">
-                Close
-              </Button>
-            </div>
+            <FsInvoiceTemplate invoice={selectedInvoice} company={activeCompany} />
           </div>
         </div>
       )}

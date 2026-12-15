@@ -122,7 +122,7 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`relative hidden min-h-screen shrink-0 border-r border-[#E2E8F0] bg-white transition-all duration-300 lg:flex lg:flex-col shadow-xs ${
+      className={`relative hidden min-h-screen shrink-0 border-r border-[#E2E8F0] bg-white transition-all duration-300 lg:flex lg:flex-col shadow-xs print:hidden ${
         collapsed ? "w-16" : "w-[220px]"
       }`}
     >

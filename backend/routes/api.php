@@ -47,6 +47,8 @@ Route::middleware([IdentifyCompany::class])->group(function () {
     Route::post('/invoices', [InvoiceController::class, 'store']);
     Route::get('/invoices/{id}', [InvoiceController::class, 'show']);
     Route::post('/invoices/{id}/payment', [InvoiceController::class, 'recordPayment']);
+    Route::get('/receipts', [InvoiceController::class, 'receipts']);
+    Route::get('/receipts/{id}', [InvoiceController::class, 'showReceipt']);
 
     // Accounts Payable (AP): Vendors & Bills
     Route::get('/vendors', [VendorController::class, 'index']);

@@ -94,7 +94,9 @@ The application currently manages 3 legal corporate entities:
 - **Delete Single Journal Entry**: Safe single-click deletion with automatic ledger balance reversal.
 
 ### 5.4 Invoicing & Accounts Receivable (`/accounting/invoices`, `/accounting/customers`)
-- Customer Master with contact information, tax identification, and running balances.
+- Customer Master with contact information, tax identification (TRN), and running balances.
+- **FS Real Estate Advisory Invoice Template**: Print-ready and PDF-exportable invoice layout matching `FS Real estate Invoice Final.pdf`, featuring the FS Real Estate Advisory monogram, `Client Name`, `Property`, `Unit Number`, `Date`, `TRN`, itemized VAT 5% breakdown (`#`, `Description`, `Amount`, `VAT 5%`, `Total`), `Subtotal / VAT / Grand Total`, and Dubai corporate footer (`FS ADVISORY FOR REAL ESTATE L.L.C`, Empire Heights, Business Bay).
+- **FS Advisory Bilingual Receipt Voucher**: Payment collection automatically generates a print-ready Arabic/English Receipt Voucher (`سند قبض / RECEIPT VOUCHER`) matching `FS Advisory Receipt Design.pdf`, complete with `Dhs. / Fils` amount box, amount in words, payment method/cheque/bank details, watermark, and official circular blue stamp (`GET /api/receipts`, `GET /api/receipts/{id}`).
 - Invoicing with line items, auto-calculated subtotal, jurisdiction tax rates (5% UAE, 15% KSA, 18% PK), and total amounts.
 - Auto-posts on invoice creation: `Dr. Accounts Receivable` / `Cr. Revenue` (+ `Cr. Tax Payable`).
 - "Receive Payment" modal: records payment into chosen Bank/Cash account and auto-posts: `Dr. Bank` / `Cr. Accounts Receivable`.

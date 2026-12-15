@@ -38,6 +38,9 @@ class InvoiceController extends Controller
             'company_id' => 'required|exists:companies,id',
             'branch_id' => 'nullable|exists:branches,id',
             'customer_id' => 'required|exists:customers,id',
+            'property_name' => 'nullable|string|max:255',
+            'unit_number' => 'nullable|string|max:100',
+            'client_trn' => 'nullable|string|max:100',
             'invoice_date' => 'required|date',
             'due_date' => 'required|date',
             'notes' => 'nullable|string',
@@ -71,6 +74,9 @@ class InvoiceController extends Controller
                     'company_id' => $company->id,
                     'branch_id' => $validated['branch_id'] ?? null,
                     'customer_id' => $validated['customer_id'],
+                    'property_name' => $validated['property_name'] ?? null,
+                    'unit_number' => $validated['unit_number'] ?? null,
+                    'client_trn' => $validated['client_trn'] ?? null,
                     'invoice_number' => $invoiceNumber,
                     'invoice_date' => $validated['invoice_date'],
                     'due_date' => $validated['due_date'],
@@ -124,7 +130,9 @@ class InvoiceController extends Controller
 
     public function show($id): JsonResponse
     {
-        $invoice = Invoice::with(['customer', 'items.account', 'journalEntry.lines.account'])->findOrFail($id);
+        $invoice = Invoice::withoutGlobalScope('company')
+            ->with(['company', 'customer', 'items.account', 'journalEntry.lines.account'])
+            ->findOrFail($id);
         return response()->json(['success' => true, 'data' => $invoice]);
     }
 
@@ -175,11 +183,59 @@ class InvoiceController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Payment recorded and posted to GL successfully',
-                'data' => $receipt,
+                'data' => $receipt->load(['customer', 'account']),
                 'invoice' => $invoice,
             ]);
         } catch (Exception $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
+    }
+
+    /**
+     * List all customer payment receipts for the active company.
+     */
+    public function receipts(Request $request): JsonResponse
+    {
+        $query = Receipt::with(['customer', 'account'])
+            ->orderBy('receipt_date', 'desc')
+            ->orderBy('id', 'desc');
+
+        if ($request->filled('customer_id')) {
+            $query->where('customer_id', $request->customer_id);
+        }
+
+        if ($request->filled('search')) {
+            $search = trim($request->query('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('receipt_number', 'like', "%{$search}%")
+                    ->orWhere('reference_number', 'like', "%{$search}%")
+                    ->orWhere('notes', 'like', "%{$search}%")
+                    ->orWhereHas('customer', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $receipts = $query->paginate($request->get('per_page', 50));
+
+        return response()->json([
+            'success' => true,
+            'data' => $receipts,
+        ]);
+    }
+
+    /**
+     * Show a single receipt voucher with customer, bank account, and company details.
+     */
+    public function showReceipt($id): JsonResponse
+    {
+        $receipt = Receipt::withoutGlobalScope('company')
+            ->with(['customer', 'account', 'journalEntry'])
+            ->findOrFail($id);
+
+        return response()->json([
+            'success' => true,
+            'data' => $receipt,
+        ]);
     }
 }

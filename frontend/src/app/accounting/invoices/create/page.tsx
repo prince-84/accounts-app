@@ -39,6 +39,9 @@ export default function CreateInvoicePage() {
 
   // Form State for Invoice Builder
   const [customerId, setCustomerId] = useState<string>("");
+  const [propertyName, setPropertyName] = useState<string>("");
+  const [unitNumber, setUnitNumber] = useState<string>("");
+  const [clientTrn, setClientTrn] = useState<string>("");
   const [billingAddress, setBillingAddress] = useState<string>("");
   const [terms, setTerms] = useState<string>("Net 30");
   const [invoiceDate, setInvoiceDate] = useState<string>(
@@ -51,11 +54,9 @@ export default function CreateInvoicePage() {
     `INV-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`
   );
   const [corporateDiscount, setCorporateDiscount] = useState<number>(0);
-  const [paymentOptions, setPaymentOptions] = useState<string>(
-    "Please remit settlement via ACH to J.P. Morgan Treasury Ledger #8472-9901-AC. 1.5% interest accrued on past due net terms."
-  );
+  const [paymentOptions, setPaymentOptions] = useState<string>("");
   const [noteToCustomer, setNoteToCustomer] = useState<string>(
-    "Thank you for your enterprise partnership. Tax-compliant collection schedule."
+    "Looking forward for your business."
   );
   const [saving, setSaving] = useState(false);
 
@@ -99,8 +100,10 @@ export default function CreateInvoicePage() {
     const customerObj = customers.find((c) => String(c.id) === cId);
     if (customerObj) {
       setBillingAddress(customerObj.address || `${customerObj.name}\n${customerObj.email || ""}`);
+      setClientTrn(customerObj.tax_number || "");
     } else {
       setBillingAddress("");
+      setClientTrn("");
     }
   };
 
@@ -157,9 +160,12 @@ export default function CreateInvoicePage() {
       await api.createInvoice({
         company_id: activeCompany.id,
         customer_id: parseInt(customerId),
+        property_name: propertyName.trim() || null,
+        unit_number: unitNumber.trim() || null,
+        client_trn: clientTrn.trim() || null,
         invoice_date: invoiceDate,
         due_date: dueDate,
-        notes: `${noteToCustomer}\nCorporate Discount: ${corporateDiscount}\n${paymentOptions}`,
+        notes: noteToCustomer.trim() || "Looking forward for your business.",
         items: validItems.map((item) => ({
           description: item.description || "Enterprise Consulting Service",
           account_id: parseInt(item.account_id) || defaultRevenueAccount,
@@ -199,6 +205,7 @@ export default function CreateInvoicePage() {
         setCustomers((prev) => [...prev, created]);
         setCustomerId(String(created.id));
         setBillingAddress(created.address || `${created.name}\n${created.email || ""}`);
+        setClientTrn(created.tax_number || "");
         setShowCustomerModal(false);
         setNewCustomer({ name: "", email: "", phone: "", address: "", tax_number: "" });
       }
@@ -299,6 +306,45 @@ export default function CreateInvoicePage() {
             <ChevronDown
               size={15}
               className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[#64748B]"
+            />
+          </div>
+        </div>
+
+        {/* Real Estate Property / Unit / TRN Details (Matching FS Real Estate Invoice) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[#0F172A]">
+              Property
+            </label>
+            <Input
+              placeholder="e.g. Binghatti, Empire Heights..."
+              value={propertyName}
+              onChange={(e) => setPropertyName(e.target.value)}
+              className="h-9 rounded-md border-[#E2E8F0] bg-white text-xs text-[#0F172A]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[#0F172A]">
+              Unit Number
+            </label>
+            <Input
+              placeholder="e.g. Unit 1204 / F-A-06"
+              value={unitNumber}
+              onChange={(e) => setUnitNumber(e.target.value)}
+              className="h-9 rounded-md border-[#E2E8F0] bg-white text-xs text-[#0F172A]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[#0F172A]">
+              Client TRN
+            </label>
+            <Input
+              placeholder="15-digit Tax Registration Number"
+              value={clientTrn}
+              onChange={(e) => setClientTrn(e.target.value)}
+              className="h-9 rounded-md border-[#E2E8F0] bg-white font-mono text-xs text-[#0F172A]"
             />
           </div>
         </div>
@@ -590,6 +636,15 @@ export default function CreateInvoicePage() {
                   value={newCustomer.phone}
                   onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })}
                   className="h-9 rounded-md border-[#E2E8F0] bg-white text-xs text-[#0F172A]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">TRN / Tax Number</label>
+                <Input
+                  placeholder="e.g. 100456789012345"
+                  value={newCustomer.tax_number}
+                  onChange={(e) => setNewCustomer({ ...newCustomer, tax_number: e.target.value })}
+                  className="h-9 rounded-md border-[#E2E8F0] bg-white font-mono text-xs text-[#0F172A]"
                 />
               </div>
               <div>
